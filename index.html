@@ -70,7 +70,7 @@ dialog::backdrop{background:rgba(0,0,0,.45);backdrop-filter:blur(4px)}
 .drop.over{border-color:var(--led)}
 #file{position:absolute;width:1px;height:1px;opacity:0}
 #fname{color:var(--soft);font-size:14px;overflow-wrap:anywhere;flex-basis:100%}
-.wave{position:relative;height:120px;margin-top:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden;touch-action:none;cursor:ew-resize}
+.wave{color:var(--ink);background:light-dark(#f6f6f4,#121417);position:relative;height:120px;margin-top:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden;touch-action:none;cursor:ew-resize}
 .wave canvas{position:absolute;inset:0;width:100%;height:100%}
 .tag{position:absolute;top:8px;font-size:13px;font-weight:600;color:var(--soft);pointer-events:none}
 #tDing{left:10px}#tDong{right:10px}
@@ -161,11 +161,10 @@ function computePeaks(){ const d=mono(buf),N=600; peaks=new Float32Array(N); con
   for(let i=0;i<N;i++){let m=0;for(let j=Math.floor(i*step);j<Math.floor((i+1)*step);j++){const v=Math.abs(d[j]);if(v>m)m=v;}peaks[i]=m;}
   let mx=0; for(const v of peaks) if(v>mx) mx=v; mx=mx||1; for(let i=0;i<N;i++) peaks[i]/=mx; }
 
-const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 function draw(){
   const W=cv.clientWidth,H=cv.clientHeight,dpr=window.devicePixelRatio||1; if(!W||!buf||!peaks) return;
   cv.width=W*dpr;cv.height=H*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr);
-  const X=t=>t/buf.duration*W, ax=X(m.a),sx=X(m.s),zx=X(m.z),mid=H/2+8,amp=H/2-20,ink=css('--ink');
+  const X=t=>t/buf.duration*W, ax=X(m.a),sx=X(m.s),zx=X(m.z),mid=H/2+8,amp=H/2-20,ink=getComputedStyle(wave).color;
   g.fillStyle=ink; g.globalAlpha=.06; g.fillRect(0,0,ax,H); g.fillRect(zx,0,W-zx,H);
   for(let x=0;x<W;x+=2){ const h=Math.max(1,peaks[Math.floor(x/W*peaks.length)]*amp), out=x<ax||x>zx;
     g.fillStyle=x<sx?ink:'#ffb547'; g.globalAlpha=out?.18:(x<sx?.75:1); g.fillRect(x,mid-h,1.5,h*2); }
@@ -240,6 +239,7 @@ wave.addEventListener('pointermove',e=>{ if(dragging) setMark(dragging,tAt(e)); 
 wave.addEventListener('pointerup',()=>dragging=null);
 wave.addEventListener('pointercancel',()=>dragging=null);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',draw);
 
 (async()=>{
   try{ const v=await store('readonly',s=>s.get('sound'));
