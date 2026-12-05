@@ -68,7 +68,10 @@ dialog::backdrop{background:rgba(0,0,0,.45);backdrop-filter:blur(4px)}
 #tDing{left:10px}#tDong{right:10px}
 .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:12px}
 input[type=range]{flex:1 1 200px;accent-color:var(--led);height:44px}
-#splitTxt{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--soft);font-size:14px}
+.marks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:end;margin-top:12px}
+.marks label{display:grid;gap:4px;font-size:13px;color:var(--soft)}
+.marks input{font:500 16px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;min-height:44px;width:100%;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+@media(max-width:420px){.marks{grid-template-columns:repeat(3,minmax(0,1fr))}.marks .btn{grid-column:1/-1}}
 label.chk{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer;font-size:15px}
 label.chk input{width:20px;height:20px;accent-color:var(--led)}
 .err{color:light-dark(#b0122a,#ff9aa6);margin:10px 0 0;font-size:14px}
@@ -99,9 +102,10 @@ label.chk input{width:20px;height:20px;accent-color:var(--led)}
   </div>
   <p class="err" id="err" hidden></p>
   <div class="wave" id="wave" aria-hidden="true"><canvas id="cv"></canvas><span class="tag" id="tDing">Ding</span><span class="tag" id="tDong">Dong</span></div>
-  <div class="row">
-    <input type="range" id="split" min="0" max="1000" value="500" aria-label="Split point between ding and dong">
-    <span id="splitTxt">0.00 s</span>
+  <div class="marks">
+    <label>Start (s)<input type="number" id="mA" step="0.01" min="0" inputmode="decimal"></label>
+    <label>Split (s)<input type="number" id="mS" step="0.01" min="0" inputmode="decimal"></label>
+    <label>End (s)<input type="number" id="mZ" step="0.01" min="0" inputmode="decimal"></label>
     <button class="btn" id="auto" type="button">Auto</button>
   </div>
   <label class="chk"><input type="checkbox" id="cut"> Stop the ding on release</label>
@@ -110,9 +114,9 @@ label.chk input{width:20px;height:20px;accent-color:var(--led)}
 <script>
 {
 const $=id=>document.getElementById(id);
-const bell=$('bell'),ring=$('ring'),cv=$('cv'),wave=$('wave'),split=$('split'),splitTxt=$('splitTxt'),dlg=$('dlg');
-let ctx=null,buf=null,splitAt=0,peaks=null,pressed=false,ding=null,dingAt=0,litT=0;
-const MIN_GAP=0.35; // a quick tap still lets the ding sound this long (or its full length if shorter) before the dong
+const bell=$('bell'),ring=$('ring'),cv=$('cv'),wave=$('wave'),dlg=$('dlg'),fld={a:$('mA'),s:$('mS'),z:$('mZ')};
+let ctx=null,buf=null,m={a:0,s:0,z:0},peaks=null,pressed=false,ding=null,dingAt=0,litT=0;
+const MIN_GAP=0.25; // a quick tap still lets the ding sound this long (or its full length if shorter) before the dong
 const active=new Set();
 
 function getCtx(){ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state==='suspended') ctx.resume().catch(()=>{}); return ctx; }
@@ -127,19 +131,24 @@ async function makeSample(){
 }
 function mono(b){ const n=b.length,out=new Float32Array(n); for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)out[i]+=d[i]/b.numberOfChannels;} return out; }
 
-function autoSplit(b){
+function autoMarks(b){
   const d=mono(b),sr=b.sampleRate,win=Math.max(1,Math.round(sr*0.01)),n=Math.floor(d.length/win);
-  if(n<10) return b.duration/2;
+  const D=b.duration; if(n<10) return {a:0,s:D/2,z:D};
   const env=new Float32Array(n);
   for(let i=0;i<n;i++){let s=0;for(let j=i*win;j<(i+1)*win;j++)s+=d[j]*d[j];env[i]=Math.sqrt(s/win);}
-  let mx=0; for(const v of env) if(v>mx) mx=v; if(!mx) return b.duration/2;
+  let mx=0; for(const v of env) if(v>mx) mx=v; if(!mx) return {a:0,s:D/2,z:D};
   let first=env.findIndex(v=>v>mx*0.1); if(first<0) first=0;
   let last=n-1; while(last>first&&env[last]<mx*0.02) last--;
   const lo=first+12,k=3; let best=-1,bi=-1;
   for(let i=lo;i<last-k;i++){ const rise=env[i+k]-env[i],score=rise/(env[i]+mx*0.05); if(rise>mx*0.05&&score>best){best=score;bi=i;} }
-  if(bi<0) return (first+last)/2*0.01;
-  let q=bi; for(let i=bi;i>Math.max(lo,bi-8);i--) if(env[i]<env[q]) q=i;
-  return Math.min(b.duration-0.02,q*0.01+0.005);
+  // crop: just before the first sound, a little after the last
+  let a0=0; while(a0<n&&env[a0]<mx*0.02) a0++;
+  const a=Math.max(0,a0*0.01-0.01), z=Math.min(D,(last+1)*0.01+0.05);
+  let sp;
+  if(bi<0) sp=(first+last)/2*0.01;
+  else { let q=bi; for(let i=bi;i>Math.max(lo,bi-8);i--) if(env[i]<env[q]) q=i; sp=q*0.01+0.005; }
+  sp=Math.min(z-0.02,Math.max(a+0.02,sp));
+  return {a,s:sp,z};
 }
 function computePeaks(){ const d=mono(buf),N=600; peaks=new Float32Array(N); const step=d.length/N;
   for(let i=0;i<N;i++){let m=0;for(let j=Math.floor(i*step);j<Math.floor((i+1)*step);j++){const v=Math.abs(d[j]);if(v>m)m=v;}peaks[i]=m;}
@@ -149,25 +158,22 @@ const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim
 function draw(){
   const W=cv.clientWidth,H=cv.clientHeight,dpr=window.devicePixelRatio||1; if(!W||!buf||!peaks) return;
   cv.width=W*dpr;cv.height=H*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr);
-  const sx=splitAt/buf.duration*W,mid=H/2+8,amp=H/2-20,ink=css('--ink');
-  for(let x=0;x<W;x+=2){ const h=Math.max(1,peaks[Math.floor(x/W*peaks.length)]*amp); g.fillStyle=x<sx?ink:'#ffb547'; g.globalAlpha=x<sx?.75:1; g.fillRect(x,mid-h,1.5,h*2); }
-  g.globalAlpha=1; g.fillStyle=ink; g.fillRect(sx-1,0,2,H); g.beginPath(); g.arc(sx,H-10,7,0,7); g.fill();
+  const X=t=>t/buf.duration*W, ax=X(m.a),sx=X(m.s),zx=X(m.z),mid=H/2+8,amp=H/2-20,ink=css('--ink');
+  g.fillStyle=ink; g.globalAlpha=.06; g.fillRect(0,0,ax,H); g.fillRect(zx,0,W-zx,H);
+  for(let x=0;x<W;x+=2){ const h=Math.max(1,peaks[Math.floor(x/W*peaks.length)]*amp), out=x<ax||x>zx;
+    g.fillStyle=x<sx?ink:'#ffb547'; g.globalAlpha=out?.18:(x<sx?.75:1); g.fillRect(x,mid-h,1.5,h*2); }
+  g.globalAlpha=1; g.fillStyle=ink;
+  for(const [x,dir] of [[ax,1],[zx,-1]]){ g.fillRect(x-1,0,2,H); g.fillRect(dir>0?x-1:x-9,0,10,3); g.fillRect(dir>0?x-1:x-9,H-3,10,3); }
+  g.fillRect(sx-1,0,2,H); g.beginPath(); g.arc(sx,H-12,7,0,7); g.fill();
 }
 const ro=new ResizeObserver(draw); ro.observe(cv);
 
-function setSplit(t,fromSlider){ if(!buf) return; splitAt=Math.max(0.01,Math.min(buf.duration-0.01,t));
-  if(!fromSlider) split.value=Math.round(splitAt/buf.duration*1000); splitTxt.textContent=splitAt.toFixed(2)+' s'; draw(); }
-// Crop silence before the first chime and after the last one
-function trim(b){
-  const d=mono(b); let mx=0; for(const v of d){const a=Math.abs(v); if(a>mx) mx=a;} if(!mx) return b;
-  const th=mx*0.02; let a=0,z=d.length-1; while(a<z&&Math.abs(d[a])<th) a++; while(z>a&&Math.abs(d[z])<th) z--;
-  a=Math.max(0,a-Math.round(b.sampleRate*0.003)); z=Math.min(d.length,z+Math.round(b.sampleRate*0.05));
-  if(z-a<b.sampleRate*0.1) return b;
-  const out=getCtx().createBuffer(b.numberOfChannels,z-a,b.sampleRate);
-  for(let c=0;c<b.numberOfChannels;c++) out.copyToChannel(b.getChannelData(c).subarray(a,z),c);
-  return out;
-}
-function useBuffer(b,name){ buf=trim(b); computePeaks(); setSplit(autoSplit(b)); $('fname').textContent=name; bell.disabled=false; $('err').hidden=true; }
+// Keep start < split < end, at least 20 ms apart
+function setMark(k,t){ if(!buf) return; const D=buf.duration,e=0.02;
+  if(k==='a') m.a=Math.max(0,Math.min(m.s-e,t)); else if(k==='z') m.z=Math.min(D,Math.max(m.s+e,t)); else m.s=Math.max(m.a+e,Math.min(m.z-e,t));
+  sync(); }
+function sync(){ for(const k in fld){ if(document.activeElement!==fld[k]) fld[k].value=m[k].toFixed(2); fld[k].max=buf.duration.toFixed(2); } draw(); }
+function useBuffer(b,name){ buf=b; computePeaks(); m=autoMarks(b); sync(); $('fname').textContent=name; bell.disabled=false; $('err').hidden=true; }
 
 async function loadFile(f){ if(!f) return; $('err').hidden=true; $('fname').textContent='Loading '+f.name+'…';
   try{ const ab=await f.arrayBuffer(); const b=await new Promise((res,rej)=>{const p=getCtx().decodeAudioData(ab,res,rej); if(p&&p.catch)p.catch(rej);});
@@ -185,10 +191,10 @@ function glow(){ ring.classList.add('lit'); clearTimeout(litT); litT=setTimeout(
 
 // A new press silences whatever is still ringing, so a quick second press always starts with a clean ding
 function press(){ if(!buf||pressed) return; pressed=true; bell.classList.add('down');
-  for(const v of [...active]) fade(v); ding=play(0,splitAt); dingAt=getCtx().currentTime; ring.classList.add('lit'); clearTimeout(litT); }
+  for(const v of [...active]) fade(v); ding=play(m.a,m.s); dingAt=getCtx().currentTime; ring.classList.add('lit'); clearTimeout(litT); }
 function release(){ if(!pressed) return; pressed=false; bell.classList.remove('down');
-  const c=getCtx(),when=Math.max(c.currentTime,dingAt+Math.min(MIN_GAP,splitAt));
-  if($('cut').checked) fade(ding,when); ding=null; playAt(when,splitAt,buf.duration);
+  const c=getCtx(),when=Math.max(c.currentTime,dingAt+Math.min(MIN_GAP,m.s-m.a));
+  if($('cut').checked) fade(ding,when); ding=null; playAt(when,m.s,m.z);
   setTimeout(glow,Math.max(0,(when-c.currentTime)*1000)); }
 
 bell.addEventListener('pointerdown',e=>{ if(e.button>0) return; e.preventDefault(); try{bell.setPointerCapture(e.pointerId);}catch(_){} press(); });
@@ -209,15 +215,19 @@ const drop=$('drop');
 ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over');}));
 drop.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
 $('sample').addEventListener('click',async()=>useBuffer(await makeSample(),'Sample chime'));
-$('auto').addEventListener('click',()=>buf&&setSplit(autoSplit(buf)));
-split.addEventListener('input',()=>buf&&setSplit(split.value/1000*buf.duration,true));
+$('auto').addEventListener('click',()=>{ if(buf){ m=autoMarks(buf); sync(); } });
+for(const k in fld){ fld[k].addEventListener('input',()=>{ const v=parseFloat(fld[k].value); if(isFinite(v)) setMark(k,v); });
+  fld[k].addEventListener('change',()=>sync()); }
 
-let dragging=false;
-const fromX=e=>{ const r=wave.getBoundingClientRect(); setSplit((e.clientX-r.left)/r.width*buf.duration); };
-wave.addEventListener('pointerdown',e=>{ if(!buf) return; dragging=true; try{wave.setPointerCapture(e.pointerId);}catch(_){} fromX(e); });
-wave.addEventListener('pointermove',e=>{ if(dragging) fromX(e); });
-wave.addEventListener('pointerup',()=>dragging=false);
-wave.addEventListener('pointercancel',()=>dragging=false);
+// Drag whichever marker is nearest to where the pointer goes down
+let dragging=null;
+const tAt=e=>{ const r=wave.getBoundingClientRect(); return (e.clientX-r.left)/r.width*buf.duration; };
+wave.addEventListener('pointerdown',e=>{ if(!buf) return; const t=tAt(e);
+  dragging=['a','s','z'].reduce((b,k)=>Math.abs(m[k]-t)<Math.abs(m[b]-t)?k:b,'s');
+  try{wave.setPointerCapture(e.pointerId);}catch(_){} setMark(dragging,t); });
+wave.addEventListener('pointermove',e=>{ if(dragging) setMark(dragging,tAt(e)); });
+wave.addEventListener('pointerup',()=>dragging=null);
+wave.addEventListener('pointercancel',()=>dragging=null);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 makeSample().then(b=>useBuffer(b,'Sample chime')).catch(()=>{ $('fname').textContent=''; });
