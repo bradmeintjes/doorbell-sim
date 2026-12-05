@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ding Dong Doorbell</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful, tactile, one object to press.
+   IDEA: a painted front door with a brass bell push mounted on it.
+   PICTURE: the bell push itself, huge, with a brass plate, ring and pressable button.
+   COLOUR and TYPE: oxblood door paint, brass, plaster wall; Fraunces for the title, Work Sans for the rest.
+   LAYOUT: door panel fills the top with the button centred; the sound setup (upload, waveform, split) sits below in one column. */
+:root{color-scheme:light dark;
+--wall:light-dark(#efeeec,#121011);--door:light-dark(#8c1d2a,#5a121b);--door2:light-dark(#741622,#470d15);
+--ink:light-dark(#1d1416,#f1e9e6);--soft:light-dark(#5e5154,#b9aaa8);--card:light-dark(#fff,#1d191a);--line:light-dark(#ddd6d4,#332c2d);
+--brass:#d3a748;--brass2:#a47a25;--brass3:#f2d68a;--accent:light-dark(#8c1d2a,#e7a3a9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--wall);color:var(--ink);font:16px/1.55 "Work Sans",system-ui,sans-serif;overflow-x:clip}
+.door{background:linear-gradient(180deg,var(--door),var(--door2));color:#fbeeea;padding:clamp(24px,4vw,48px) max(5vw,16px) clamp(36px,6vw,72px);position:relative;overflow:hidden}
+.door::before,.door::after{content:"";position:absolute;top:18px;bottom:18px;width:min(26vw,260px);border:2px solid rgba(0,0,0,.18);border-radius:6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 0 rgba(255,255,255,.08)}
+.door::before{left:max(3vw,10px)}.door::after{right:max(3vw,10px)}
+.head{max-width:1240px;margin:0 auto;position:relative;z-index:1;text-align:center}
+h1{font:600 clamp(32px,5vw,48px)/1.05 Fraunces,Georgia,serif;margin:0 0 6px;text-wrap:balance}
+.sub{margin:0 auto;max-width:44ch;color:#f1d6d2}
+.stage{display:grid;place-items:center;margin-top:clamp(20px,4vw,40px);position:relative;z-index:1}
+.plate{width:min(78vw,380px);aspect-ratio:3/4;border-radius:28px;background:linear-gradient(145deg,var(--brass3),var(--brass) 40%,var(--brass2));box-shadow:0 22px 40px rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.55),inset 0 -3px 0 rgba(0,0,0,.2);display:grid;place-items:center;position:relative}
+.plate i{position:absolute;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3c9,#9a7020);left:50%;margin-left:-7px;box-shadow:0 1px 1px rgba(0,0,0,.4)}
+.plate i:first-child{top:18px}.plate i:last-child{bottom:18px}
+.ring{width:78%;aspect-ratio:1;border-radius:50%;background:linear-gradient(145deg,var(--brass2),var(--brass3));padding:7%;box-shadow:inset 0 4px 10px rgba(0,0,0,.35)}
+#bell{all:unset;display:block;width:100%;height:100%;border-radius:50%;cursor:pointer;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+background:radial-gradient(circle at 38% 32%,#fffdf6,#efe6d2 45%,#cbbd9e);box-shadow:0 10px 0 #9d8f72,0 14px 18px rgba(0,0,0,.4),inset 0 -6px 12px rgba(0,0,0,.12);transform:translateY(-8px);transition:transform .06s,box-shadow .06s;display:grid;place-items:center;color:#7a6a4c;font:600 clamp(18px,4vw,24px) Fraunces,serif;text-align:center}
+#bell.down{transform:translateY(2px);box-shadow:0 0 0 #9d8f72,0 3px 6px rgba(0,0,0,.4),inset 0 4px 12px rgba(0,0,0,.25)}
+#bell:focus-visible{outline:4px solid #fff;outline-offset:8px}
+#bell[disabled]{cursor:wait;opacity:.7}
+.say{min-height:1.6em;margin-top:22px;font:600 22px Fraunces,serif;letter-spacing:.02em;color:#fbeeea;position:relative;z-index:1;text-align:center}
+.say span{display:inline-block;animation:pop .35s ease-out}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.say span{animation:none}#bell{transition:none}}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:720px;margin:0 auto}
+h2{font:600 26px/1.15 Fraunces,Georgia,serif;margin:0 0 4px}
+.muted{color:var(--soft);margin:0 0 18px}
+.drop{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:18px;border:2px dashed var(--line);border-radius:14px;background:var(--card)}
+.drop.over{border-color:var(--accent)}
+.btn{font:500 16px "Work Sans",sans-serif;min-height:44px;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btn.pri{background:var(--accent);color:light-dark(#fff,#2a0b10);border-color:transparent}
+.btn:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+#fname{color:var(--soft);overflow-wrap:anywhere}
+.wave{position:relative;height:150px;margin-top:20px;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;touch-action:none;cursor:ew-resize}
+.wave canvas{position:absolute;inset:0;width:100%;height:100%}
+.tag{position:absolute;top:8px;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--wall);pointer-events:none;white-space:nowrap}
+#tDing{left:8px}#tDong{right:8px}
+.row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:14px}
+input[type=range]{flex:1 1 220px;accent-color:var(--accent);height:44px}
+#splitTxt{font-variant-numeric:tabular-nums;white-space:nowrap;min-width:9ch}
+label.chk{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+label.chk input{width:20px;height:20px;accent-color:var(--accent)}
+.err{color:light-dark(#a3122a,#ff9aa6);margin:10px 0 0}
+.note{font-size:14px;color:var(--soft);margin-top:18px}
+</style>
+</head>
+<body>
+<header class="door">
+  <div class="head">
+    <h1>Ding on press, dong on release</h1>
+    <p class="sub">Hold the bell to hear the ding, let go for the dong. Upload your own doorbell sound below.</p>
+  </div>
+  <div class="stage">
+    <div class="plate"><i></i>
+      <div class="ring"><button id="bell" type="button" aria-label="Doorbell: press for ding, release for dong" disabled>Loading</button></div>
+    <i></i></div>
+  </div>
+  <div class="say" id="say" aria-live="polite"></div>
+</header>
+
+<main class="band">
+  <div class="wrap">
+    <h2>Your doorbell sound</h2>
+    <p class="muted">The sound is split in two: everything before the marker is the ding, everything after is the dong. The split is found automatically at the second chime, and you can drag it.</p>
+    <div class="drop" id="drop">
+      <label class="btn pri" for="file">Upload a sound</label>
+      <input id="file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm">
+      <button class="btn" id="sample" type="button">Use the sample chime</button>
+      <span id="fname">Sample chime loaded</span>
+    </div>
+    <p class="err" id="err" hidden></p>
+    <div class="wave" id="wave" aria-hidden="true"><canvas id="cv"></canvas><span class="tag" id="tDing">Ding</span><span class="tag" id="tDong">Dong</span></div>
+    <div class="row">
+      <label for="split" class="chk" style="cursor:default">Split</label>
+      <input type="range" id="split" min="0" max="1000" value="500" aria-label="Split point between ding and dong">
+      <span id="splitTxt">0.00 s</span>
+      <button class="btn" id="auto" type="button">Auto-detect</button>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="cut"> Stop the ding when the dong starts</label>
+    </div>
+    <p class="note">Works with mouse, touch, and the keyboard (focus the bell, hold Space or Enter). Your file stays in your browser and is never uploaded anywhere.</p>
+  </div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const bell=$('bell'),say=$('say'),cv=$('cv'),wave=$('wave'),split=$('split'),splitTxt=$('splitTxt');
+let ctx=null,buf=null,splitAt=0,peaks=null,dingSrc=null,dingGain=null,pressed=false;
+
+function getCtx(){ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state==='suspended') ctx.resume().catch(()=>{}); return ctx; }
+
+// Built-in sample: two-tone chime rendered offline
+async function makeSample(){
+  const sr=44100,len=sr*3.2;
+  const oc=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,len,sr);
+  const strike=(t,f)=>{[1,2.76,5.4].forEach((m,k)=>{const o=oc.createOscillator(),g=oc.createGain();o.frequency.value=f*m;o.type='sine';
+    const a=[0.5,0.18,0.07][k];g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+0.004);g.gain.exponentialRampToValueAtTime(0.0001,t+(k?0.9:1.6));
+    o.connect(g).connect(oc.destination);o.start(t);o.stop(t+1.7);});};
+  strike(0.05,659.25); strike(1.25,523.25);
+  return oc.startRendering();
+}
+
+function mono(b){ const n=b.length,out=new Float32Array(n); for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)out[i]+=d[i]/b.numberOfChannels;} return out; }
+
+// Find the second chime: strongest rise in energy after the first one has started
+function autoSplit(b){
+  const d=mono(b),sr=b.sampleRate,win=Math.max(1,Math.round(sr*0.01)),n=Math.floor(d.length/win);
+  if(n<10) return b.duration/2;
+  const env=new Float32Array(n);
+  for(let i=0;i<n;i++){let s=0;for(let j=i*win;j<(i+1)*win;j++)s+=d[j]*d[j];env[i]=Math.sqrt(s/win);}
+  const mx=Math.max(...env); if(!mx) return b.duration/2;
+  let first=env.findIndex(v=>v>mx*0.1); if(first<0) first=0;
+  let last=n-1; while(last>first&&env[last]<mx*0.02) last--;
+  const lo=first+Math.round(0.12/0.01), k=3; let best=-1,bi=-1;
+  for(let i=lo;i<last-k;i++){
+    // onset strength: rise over the next k windows relative to the local level
+    const rise=env[i+k]-env[i]; const score=rise/(env[i]+mx*0.05);
+    if(rise>mx*0.05&&score>best){best=score;bi=i;}
+  }
+  if(bi<0) return (first+last)/2*0.01;
+  // step back to the quietest window just before the rise
+  let q=bi; for(let i=bi;i>Math.max(lo,bi-8);i--) if(env[i]<env[q]) q=i;
+  return Math.min(b.duration-0.02,q*0.01+0.005);
+}
+
+function computePeaks(){ const d=mono(buf),N=600; peaks=new Float32Array(N); const step=d.length/N;
+  for(let i=0;i<N;i++){let m=0;for(let j=Math.floor(i*step);j<Math.floor((i+1)*step);j++){const v=Math.abs(d[j]);if(v>m)m=v;}peaks[i]=m;}
+  const mx=Math.max(...peaks)||1; for(let i=0;i<N;i++) peaks[i]/=mx; }
+
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function draw(){
+  const W=cv.clientWidth,H=cv.clientHeight,dpr=window.devicePixelRatio||1; if(!W) return;
+  cv.width=W*dpr;cv.height=H*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr); g.clearRect(0,0,W,H);
+  if(!buf||!peaks) return;
+  const sx=splitAt/buf.duration*W, mid=H/2+8, amp=H/2-22, accent=css('--accent'), brass='#c99a35';
+  for(let x=0;x<W;x+=2){ const p=peaks[Math.floor(x/W*peaks.length)]; const h=Math.max(1,p*amp);
+    g.fillStyle=x<sx?accent:brass; g.fillRect(x,mid-h,1.5,h*2); }
+  g.fillStyle=css('--ink'); g.fillRect(sx-1.5,0,3,H);
+  g.beginPath(); g.arc(sx,H-12,8,0,7); g.fill();
+}
+const ro=new ResizeObserver(draw); ro.observe(cv);
+
+function setSplit(t,fromSlider){ if(!buf) return; splitAt=Math.max(0.01,Math.min(buf.duration-0.01,t));
+  if(!fromSlider) split.value=Math.round(splitAt/buf.duration*1000);
+  splitTxt.textContent=splitAt.toFixed(2)+' s'; draw(); }
+
+function useBuffer(b,name){ buf=b; computePeaks(); setSplit(autoSplit(b)); $('fname').textContent=name;
+  bell.disabled=false; bell.textContent='Press'; $('err').hidden=true; }
+
+async function loadFile(f){ if(!f) return; $('err').hidden=true; $('fname').textContent='Decoding '+f.name+'…';
+  try{ const ab=await f.arrayBuffer(); const b=await new Promise((res,rej)=>{const p=getCtx().decodeAudioData(ab,res,rej); if(p&&p.catch)p.catch(rej);});
+    if(b.duration<0.1) throw new Error('short'); useBuffer(b,f.name);
+  }catch(e){ $('err').textContent='That file could not be read as audio. Try an MP3 or WAV file.'; $('err').hidden=false; $('fname').textContent=buf?'Kept the previous sound':''; }
+}
+
+function play(from,to){ const c=getCtx(),s=c.createBufferSource(),g=c.createGain(); s.buffer=buf; s.connect(g).connect(c.destination); s.start(0,from,to-from); return [s,g]; }
+function flash(word){ say.innerHTML=''; const sp=document.createElement('span'); sp.textContent=word; say.appendChild(sp); }
+
+function press(){ if(!buf||pressed) return; pressed=true; bell.classList.add('down');
+  [dingSrc,dingGain]=play(0,splitAt); flash('Ding…'); }
+function release(){ if(!pressed) return; pressed=false; bell.classList.remove('down');
+  if($('cut').checked&&dingSrc){ const c=getCtx(),t=c.currentTime; try{dingGain.gain.setValueAtTime(dingGain.gain.value,t);dingGain.gain.linearRampToValueAtTime(0,t+0.05);dingSrc.stop(t+0.06);}catch(e){} }
+  play(splitAt,buf.duration); flash('Dong!'); }
+
+bell.addEventListener('pointerdown',e=>{ if(e.button>0) return; e.preventDefault(); try{bell.setPointerCapture(e.pointerId);}catch(_){} bell.focus({preventScroll:true}); press(); });
+bell.addEventListener('pointerup',release);
+bell.addEventListener('pointercancel',release);
+bell.addEventListener('lostpointercapture',release);
+bell.addEventListener('contextmenu',e=>e.preventDefault());
+bell.addEventListener('keydown',e=>{ if((e.key===' '||e.key==='Enter')){ e.preventDefault(); if(!e.repeat) press(); } });
+bell.addEventListener('keyup',e=>{ if(e.key===' '||e.key==='Enter'){ e.preventDefault(); release(); } });
+bell.addEventListener('blur',release);
+
+$('file').addEventListener('change',e=>{ loadFile(e.target.files[0]); e.target.value=''; });
+const drop=$('drop');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
+$('sample').addEventListener('click',async()=>useBuffer(await makeSample(),'Sample chime loaded'));
+$('auto').addEventListener('click',()=>buf&&setSplit(autoSplit(buf)));
+split.addEventListener('input',()=>buf&&setSplit(split.value/1000*buf.duration,true));
+
+let dragging=false;
+const fromX=e=>{ const r=wave.getBoundingClientRect(); setSplit((e.clientX-r.left)/r.width*buf.duration); };
+wave.addEventListener('pointerdown',e=>{ if(!buf) return; dragging=true; try{wave.setPointerCapture(e.pointerId);}catch(_){} fromX(e); });
+wave.addEventListener('pointermove',e=>{ if(dragging) fromX(e); });
+wave.addEventListener('pointerup',()=>dragging=false);
+wave.addEventListener('pointercancel',()=>dragging=false);
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',draw);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+makeSample().then(b=>useBuffer(b,'Sample chime loaded')).catch(()=>{ bell.textContent='Upload a sound'; $('fname').textContent=''; });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# Doorbell sim
+
+A single-page web app with one big doorbell button. Upload a doorbell sound and the app splits it into two parts: the **ding** plays when you press the button, the **dong** plays when you release it.
+
+- The split is detected automatically at the start of the second chime, and you can drag it on the waveform or use the slider.
+- Works with mouse, touch, and keyboard (hold Space or Enter on the button).
+- A built-in sample chime is loaded so the button works before you upload anything.
+- Audio is processed in the browser with the Web Audio API; nothing is uploaded to a server.
+
+Hosted on GitHub Pages from the `main` branch root.
