@@ -161,10 +161,12 @@ function computePeaks(){ const d=mono(buf),N=600; peaks=new Float32Array(N); con
   for(let i=0;i<N;i++){let m=0;for(let j=Math.floor(i*step);j<Math.floor((i+1)*step);j++){const v=Math.abs(d[j]);if(v>m)m=v;}peaks[i]=m;}
   let mx=0; for(const v of peaks) if(v>mx) mx=v; mx=mx||1; for(let i=0;i<N;i++) peaks[i]/=mx; }
 
+// Pick the theme in JS: some browsers don't resolve light-dark() for canvas drawing
+const isDark=()=>{ const t=document.documentElement.dataset.theme; return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches; };
 function draw(){
   const W=cv.clientWidth,H=cv.clientHeight,dpr=window.devicePixelRatio||1; if(!W||!buf||!peaks) return;
   cv.width=W*dpr;cv.height=H*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr);
-  const X=t=>t/buf.duration*W, ax=X(m.a),sx=X(m.s),zx=X(m.z),mid=H/2+8,amp=H/2-20,ink=getComputedStyle(wave).color;
+  const X=t=>t/buf.duration*W, ax=X(m.a),sx=X(m.s),zx=X(m.z),mid=H/2+8,amp=H/2-20,ink=isDark()?'#ecedef':'#16171a';
   g.fillStyle=ink; g.globalAlpha=.06; g.fillRect(0,0,ax,H); g.fillRect(zx,0,W-zx,H);
   for(let x=0;x<W;x+=2){ const h=Math.max(1,peaks[Math.floor(x/W*peaks.length)]*amp), out=x<ax||x>zx;
     g.fillStyle=x<sx?ink:'#ffb547'; g.globalAlpha=out?.18:(x<sx?.75:1); g.fillRect(x,mid-h,1.5,h*2); }
