@@ -116,7 +116,7 @@ label.chk input{width:20px;height:20px;accent-color:var(--led)}
 const $=id=>document.getElementById(id);
 const bell=$('bell'),ring=$('ring'),cv=$('cv'),wave=$('wave'),dlg=$('dlg'),fld={a:$('mA'),s:$('mS'),z:$('mZ')};
 let ctx=null,buf=null,m={a:0,s:0,z:0},peaks=null,pressed=false,ding=null,dingAt=0,litT=0;
-const MIN_GAP=0.25; // a quick tap still lets the ding sound this long (or its full length if shorter) before the dong
+const MIN_GAP=0.1; // a quick tap still lets the ding sound this long (or its full length if shorter) before the dong
 const active=new Set();
 
 function getCtx(){ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state==='suspended') ctx.resume().catch(()=>{}); return ctx; }
