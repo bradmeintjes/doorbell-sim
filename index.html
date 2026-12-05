@@ -111,7 +111,8 @@ label.chk input{width:20px;height:20px;accent-color:var(--led)}
 {
 const $=id=>document.getElementById(id);
 const bell=$('bell'),ring=$('ring'),cv=$('cv'),wave=$('wave'),split=$('split'),splitTxt=$('splitTxt'),dlg=$('dlg');
-let ctx=null,buf=null,splitAt=0,peaks=null,pressed=false,ding=null,litT=0;
+let ctx=null,buf=null,splitAt=0,peaks=null,pressed=false,ding=null,dingAt=0,litT=0;
+const MIN_GAP=0.35; // a quick tap still lets the ding sound this long (or its full length if shorter) before the dong
 const active=new Set();
 
 function getCtx(){ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state==='suspended') ctx.resume().catch(()=>{}); return ctx; }
@@ -156,7 +157,17 @@ const ro=new ResizeObserver(draw); ro.observe(cv);
 
 function setSplit(t,fromSlider){ if(!buf) return; splitAt=Math.max(0.01,Math.min(buf.duration-0.01,t));
   if(!fromSlider) split.value=Math.round(splitAt/buf.duration*1000); splitTxt.textContent=splitAt.toFixed(2)+' s'; draw(); }
-function useBuffer(b,name){ buf=b; computePeaks(); setSplit(autoSplit(b)); $('fname').textContent=name; bell.disabled=false; $('err').hidden=true; }
+// Crop silence before the first chime and after the last one
+function trim(b){
+  const d=mono(b); let mx=0; for(const v of d){const a=Math.abs(v); if(a>mx) mx=a;} if(!mx) return b;
+  const th=mx*0.02; let a=0,z=d.length-1; while(a<z&&Math.abs(d[a])<th) a++; while(z>a&&Math.abs(d[z])<th) z--;
+  a=Math.max(0,a-Math.round(b.sampleRate*0.003)); z=Math.min(d.length,z+Math.round(b.sampleRate*0.05));
+  if(z-a<b.sampleRate*0.1) return b;
+  const out=getCtx().createBuffer(b.numberOfChannels,z-a,b.sampleRate);
+  for(let c=0;c<b.numberOfChannels;c++) out.copyToChannel(b.getChannelData(c).subarray(a,z),c);
+  return out;
+}
+function useBuffer(b,name){ buf=trim(b); computePeaks(); setSplit(autoSplit(b)); $('fname').textContent=name; bell.disabled=false; $('err').hidden=true; }
 
 async function loadFile(f){ if(!f) return; $('err').hidden=true; $('fname').textContent='Loading '+f.name+'…';
   try{ const ab=await f.arrayBuffer(); const b=await new Promise((res,rej)=>{const p=getCtx().decodeAudioData(ab,res,rej); if(p&&p.catch)p.catch(rej);});
@@ -167,14 +178,18 @@ async function loadFile(f){ if(!f) return; $('err').hidden=true; $('fname').text
 // Every sound gets its own gain so it can be faded out cleanly
 function play(from,to){ const c=getCtx(),s=c.createBufferSource(),g=c.createGain(); s.buffer=buf; s.connect(g).connect(c.destination);
   const v={s,g}; active.add(v); s.onended=()=>active.delete(v); s.start(0,from,Math.max(0.01,to-from)); return v; }
-function fade(v){ if(!v) return; const t=getCtx().currentTime; try{ v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(v.g.gain.value,t); v.g.gain.linearRampToValueAtTime(0,t+0.03); v.s.stop(t+0.04);}catch(_){} active.delete(v); }
+function playAt(when,from,to){ const c=getCtx(),s=c.createBufferSource(),g=c.createGain(); s.buffer=buf; s.connect(g).connect(c.destination);
+  const v={s,g}; active.add(v); s.onended=()=>active.delete(v); s.start(when,from,Math.max(0.01,to-from)); return v; }
+function fade(v,at){ if(!v) return; const t=Math.max(getCtx().currentTime,at||0); try{ v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(v.g.gain.value,t); v.g.gain.linearRampToValueAtTime(0,t+0.03); v.s.stop(t+0.04);}catch(_){} active.delete(v); }
 function glow(){ ring.classList.add('lit'); clearTimeout(litT); litT=setTimeout(()=>ring.classList.remove('lit'),180); }
 
 // A new press silences whatever is still ringing, so a quick second press always starts with a clean ding
 function press(){ if(!buf||pressed) return; pressed=true; bell.classList.add('down');
-  for(const v of [...active]) fade(v); ding=play(0,splitAt); ring.classList.add('lit'); clearTimeout(litT); }
+  for(const v of [...active]) fade(v); ding=play(0,splitAt); dingAt=getCtx().currentTime; ring.classList.add('lit'); clearTimeout(litT); }
 function release(){ if(!pressed) return; pressed=false; bell.classList.remove('down');
-  if($('cut').checked) fade(ding); ding=null; play(splitAt,buf.duration); glow(); }
+  const c=getCtx(),when=Math.max(c.currentTime,dingAt+Math.min(MIN_GAP,splitAt));
+  if($('cut').checked) fade(ding,when); ding=null; playAt(when,splitAt,buf.duration);
+  setTimeout(glow,Math.max(0,(when-c.currentTime)*1000)); }
 
 bell.addEventListener('pointerdown',e=>{ if(e.button>0) return; e.preventDefault(); try{bell.setPointerCapture(e.pointerId);}catch(_){} press(); });
 bell.addEventListener('pointerup',release);
