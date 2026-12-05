@@ -115,8 +115,7 @@ label.chk input{width:20px;height:20px;accent-color:var(--led)}
 {
 const $=id=>document.getElementById(id);
 const bell=$('bell'),ring=$('ring'),cv=$('cv'),wave=$('wave'),dlg=$('dlg'),fld={a:$('mA'),s:$('mS'),z:$('mZ')};
-let ctx=null,buf=null,m={a:0,s:0,z:0},peaks=null,pressed=false,ding=null,dingAt=0,litT=0;
-const MIN_GAP=0.1; // a quick tap still lets the ding sound this long (or its full length if shorter) before the dong
+let ctx=null,buf=null,m={a:0,s:0,z:0},peaks=null,pressed=false,ding=null,litT=0;
 const active=new Set();
 
 function getCtx(){ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state==='suspended') ctx.resume().catch(()=>{}); return ctx; }
@@ -184,18 +183,14 @@ async function loadFile(f){ if(!f) return; $('err').hidden=true; $('fname').text
 // Every sound gets its own gain so it can be faded out cleanly
 function play(from,to){ const c=getCtx(),s=c.createBufferSource(),g=c.createGain(); s.buffer=buf; s.connect(g).connect(c.destination);
   const v={s,g}; active.add(v); s.onended=()=>active.delete(v); s.start(0,from,Math.max(0.01,to-from)); return v; }
-function playAt(when,from,to){ const c=getCtx(),s=c.createBufferSource(),g=c.createGain(); s.buffer=buf; s.connect(g).connect(c.destination);
-  const v={s,g}; active.add(v); s.onended=()=>active.delete(v); s.start(when,from,Math.max(0.01,to-from)); return v; }
 function fade(v,at){ if(!v) return; const t=Math.max(getCtx().currentTime,at||0); try{ v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(v.g.gain.value,t); v.g.gain.linearRampToValueAtTime(0,t+0.03); v.s.stop(t+0.04);}catch(_){} active.delete(v); }
 function glow(){ ring.classList.add('lit'); clearTimeout(litT); litT=setTimeout(()=>ring.classList.remove('lit'),180); }
 
 // A new press silences whatever is still ringing, so a quick second press always starts with a clean ding
 function press(){ if(!buf||pressed) return; pressed=true; bell.classList.add('down');
-  for(const v of [...active]) fade(v); ding=play(m.a,m.s); dingAt=getCtx().currentTime; ring.classList.add('lit'); clearTimeout(litT); }
+  for(const v of [...active]) fade(v); ding=play(m.a,m.s); ring.classList.add('lit'); clearTimeout(litT); }
 function release(){ if(!pressed) return; pressed=false; bell.classList.remove('down');
-  const c=getCtx(),when=Math.max(c.currentTime,dingAt+Math.min(MIN_GAP,m.s-m.a));
-  if($('cut').checked) fade(ding,when); ding=null; playAt(when,m.s,m.z);
-  setTimeout(glow,Math.max(0,(when-c.currentTime)*1000)); }
+  if($('cut').checked) fade(ding); ding=null; play(m.s,m.z); glow(); }
 
 bell.addEventListener('pointerdown',e=>{ if(e.button>0) return; e.preventDefault(); try{bell.setPointerCapture(e.pointerId);}catch(_){} press(); });
 bell.addEventListener('pointerup',release);
