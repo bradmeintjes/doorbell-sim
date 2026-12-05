@@ -8,3 +8,11 @@ A single-page web app with one big doorbell button. Upload a doorbell sound and 
 - Audio is processed in the browser with the Web Audio API; nothing is uploaded to a server.
 
 Hosted on GitHub Pages from the `main` branch root.
+
+## Install on your phone
+
+The app is a PWA. Open it on GitHub Pages, then:
+- **iPhone (Safari):** Share → Add to Home Screen.
+- **Android (Chrome):** menu → Install app.
+
+It works offline once installed, and it remembers your uploaded sound and split settings on that device.

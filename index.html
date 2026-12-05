@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e0f11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Doorbell">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Doorbell</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -22,7 +30,7 @@
 html,body{height:100%}
 body{margin:0;background:radial-gradient(120% 90% at 50% 30%,var(--wall),var(--wall2));color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;
 display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
-.top{position:fixed;top:max(16px,env(safe-area-inset-top));right:16px}
+.top{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right))}
 .icon{all:unset;box-sizing:border-box;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:var(--ink);
 background:color-mix(in srgb,var(--card) 70%,transparent);border:1px solid var(--line);backdrop-filter:blur(8px)}
 .icon:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
@@ -170,13 +178,21 @@ const ro=new ResizeObserver(draw); ro.observe(cv);
 // Keep start < split < end, at least 20 ms apart
 function setMark(k,t){ if(!buf) return; const D=buf.duration,e=0.02;
   if(k==='a') m.a=Math.max(0,Math.min(m.s-e,t)); else if(k==='z') m.z=Math.min(D,Math.max(m.s+e,t)); else m.s=Math.max(m.a+e,Math.min(m.z-e,t));
-  sync(); }
+  sync(); saveMarks(); }
 function sync(){ for(const k in fld){ if(document.activeElement!==fld[k]) fld[k].value=m[k].toFixed(2); fld[k].max=buf.duration.toFixed(2); } draw(); }
-function useBuffer(b,name){ buf=b; computePeaks(); m=autoMarks(b); sync(); $('fname').textContent=name; bell.disabled=false; $('err').hidden=true; }
+// Remember the uploaded sound and its markers between visits (IndexedDB, this device only)
+const store=(mode,fn)=>new Promise((res,rej)=>{ try{ const r=indexedDB.open('doorbell',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onerror=()=>rej(r.error);
+  r.onsuccess=()=>{ const tx=r.result.transaction('kv',mode),q=fn(tx.objectStore('kv')); tx.oncomplete=()=>res(q&&q.result); tx.onerror=()=>rej(tx.error); }; }catch(e){ rej(e); } });
+const saveSound=v=>store('readwrite',s=>v?s.put(v,'sound'):s.delete('sound')).catch(()=>{});
+let saved=null,saveT=0;
+function saveMarks(){ if(!saved) return; clearTimeout(saveT); saveT=setTimeout(()=>{ saved.marks={...m}; saveSound(saved); },300); }
+function useBuffer(b,name,marks){ buf=b; computePeaks(); m=marks||autoMarks(b); sync(); saveMarks(); $('fname').textContent=name; bell.disabled=false; $('err').hidden=true; }
 
+async function decode(ab){ return new Promise((res,rej)=>{const p=getCtx().decodeAudioData(ab,res,rej); if(p&&p.catch)p.catch(rej);}); }
 async function loadFile(f){ if(!f) return; $('err').hidden=true; $('fname').textContent='Loading '+f.name+'…';
-  try{ const ab=await f.arrayBuffer(); const b=await new Promise((res,rej)=>{const p=getCtx().decodeAudioData(ab,res,rej); if(p&&p.catch)p.catch(rej);});
-    if(b.duration<0.1) throw 0; useBuffer(b,f.name);
+  try{ const bytes=await f.arrayBuffer(); const b=await decode(bytes.slice(0));
+    if(b.duration<0.1) throw 0; saved={bytes,name:f.name,marks:null}; useBuffer(b,f.name);
   }catch(e){ $('err').textContent='Could not read that file. Try MP3 or WAV.'; $('err').hidden=false; $('fname').textContent=''; }
 }
 
@@ -209,8 +225,8 @@ const drop=$('drop');
 ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over');}));
 ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over');}));
 drop.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
-$('sample').addEventListener('click',async()=>useBuffer(await makeSample(),'Sample chime'));
-$('auto').addEventListener('click',()=>{ if(buf){ m=autoMarks(buf); sync(); } });
+$('sample').addEventListener('click',async()=>{ saved=null; saveSound(null); useBuffer(await makeSample(),'Sample chime'); });
+$('auto').addEventListener('click',()=>{ if(buf){ m=autoMarks(buf); sync(); saveMarks(); } });
 for(const k in fld){ fld[k].addEventListener('input',()=>{ const v=parseFloat(fld[k].value); if(isFinite(v)) setMark(k,v); });
   fld[k].addEventListener('change',()=>sync()); }
 
@@ -225,7 +241,12 @@ wave.addEventListener('pointerup',()=>dragging=null);
 wave.addEventListener('pointercancel',()=>dragging=null);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
-makeSample().then(b=>useBuffer(b,'Sample chime')).catch(()=>{ $('fname').textContent=''; });
+(async()=>{
+  try{ const v=await store('readonly',s=>s.get('sound'));
+    if(v&&v.bytes){ const b=await decode(v.bytes.slice(0)); saved=v; useBuffer(b,v.name,v.marks); return; } }catch(_){}
+  try{ useBuffer(await makeSample(),'Sample chime'); }catch(_){ $('fname').textContent=''; }
+})();
+if('serviceWorker' in navigator&&location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
 </body>
